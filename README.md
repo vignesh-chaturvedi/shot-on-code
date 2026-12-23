@@ -11,3 +11,7 @@ The prompts and source behind the videos I make with AI. Pick one, copy the prom
 Each folder has the prompt first, then the source and the steps to rebuild that exact video.
 
 Made by [VG Ships](https://www.instagram.com/vgships/). If you make something with one of these, tag me. I want to see it.
+
+## License
+
+[MIT](LICENSE). Use the prompts and code however you like, and keep the license notice if you share the code.
