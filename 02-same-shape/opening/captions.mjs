@@ -1,0 +1,10 @@
+// Draws every caption word on its own see-through sheet, at twice the size.  node captions.mjs '<WORDS from timing.py as JSON>'
+import {createRequire} from 'module';import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
+const here=path.dirname(fileURLToPath(import.meta.url)),{chromium}=createRequire(path.join(here,'../render.mjs'))('playwright-core'),caps=JSON.parse(process.argv[2]),out=path.join(here,'work/words');fs.mkdirSync(out,{recursive:true});let k=0;
+const span=w=>`<span id=w${k++}>${w.replace('*','')}</span>`,line=(c,L)=>`<div class=${c}>${L.map(span).join('')}</div>`;
+const html=`<style>@font-face{font-family:F;src:url(data:font/ttf;base64,${fs.readFileSync(path.join(here,'Inter.ttf')).toString('base64')});font-weight:100 900}*{margin:0}body{width:1080px;height:1920px;position:relative;color:#fff;-webkit-font-smoothing:antialiased}
+.cap{position:absolute;left:0;width:1080px;top:1408px;transform:translateY(-50%);text-align:center;font-family:F;white-space:nowrap}.a{font-size:84px;font-weight:780;letter-spacing:-.03em;line-height:1}.b{font-size:134px;font-weight:870;letter-spacing:-.045em;line-height:1.04}span{display:inline-block;margin:0 .115em}</style>`+
+caps.map(c=>{const w=c.map(x=>x[0]);const i=w.findIndex(x=>x[0]==='*');return`<div class=cap>${w.length<4||i<1?line('b',w):line('a',w.slice(0,i))+line('b',w.slice(i))}</div>`}).join('');
+const b=await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true}),p=await b.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:2});await p.setContent(html);await p.evaluate(()=>document.fonts.ready);const box=[];
+for(let i=0;i<k;i++){box.push(await p.evaluate(i=>{document.querySelectorAll('span').forEach((s,j)=>s.style.visibility=j===i?'visible':'hidden');const r=document.getElementById('w'+i).getBoundingClientRect();return[r.x,r.y,r.width,r.height]},i));await p.screenshot({path:path.join(out,`w${i}.png`),omitBackground:true})}
+fs.writeFileSync(path.join(out,'box.json'),JSON.stringify(box));await b.close();

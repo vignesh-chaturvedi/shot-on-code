@@ -1,0 +1,44 @@
+import {Comp,loadPlate,lin,clamp,lerp,ss,s5,eo,ei,eio,hash} from './gl.js';import * as G from './shapes.js';import {CUTS,BEAT as B,END} from './cuts.js';
+const PI=Math.PI,TAU=2*PI,C0=[540,900],R=330,GOLD=[1,.60,.26],ICE=[.45,.75,1],W=[1,1,1];
+const col=Object.fromEntries(Object.entries({red:'#f5391d',navy:'#0a1a3c',cream:'#f1e4cf',ink:'#0c0c0f',sun:'#ffb90f',teal:'#0b7f7d',sky:'#2f6bff',plum:'#3a0f45',pink:'#ff3f74'}).map(([k,v])=>[k,lin(v)]));
+const KIND={};                                                                        // picture -> c(ircle), s(piral), b(ranch) or h(exagon), from plates/index.json
+const BG={clock:'ink',coin:'red',vinyl:'sun',watch:'teal',poll:'pink',dia:'navy'};            // flat colors behind the cut-outs
+const TREE=G.tree(11,1,{len:1.02}),BOLT=G.tree(23,-1,{len:1.05});
+const cutsAt=b=>CUTS.filter(c=>b>=c.a-1e-7&&b<c.b-1e-7);
+export class Film{
+  async init(W_,H_,q){this.q=q;const cv=document.createElement('canvas');cv.width=cv.height=4;const gl=this.gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});if(!gl.getExtension('EXT_color_buffer_float')||!gl.getExtension('EXT_float_blend'))throw new Error('float targets');gl.getExtension('OES_texture_float_linear');this.c=new Comp(gl,W_,H_);const J=async n=>{try{return await(await fetch('/data/'+n)).json()}catch(e){return{}}};this.ix=await J('index.json');for(const n in this.ix)if(this.ix[n].shape)KIND[n]=this.ix[n].shape[0];this.lb=await J('spiral.json');this.look=await J('look.json');this.tx=new Map()}
+  async prep(b,x=[]){const n=new Set(x);for(const c of CUTS)if(b>=c.a-.08&&b<c.b+.08&&c.n){n.add(c.n);if(c.sec==='hex'){n.add(c.n+'_t');const k=CUTS.find(q=>q.sec==='hex'&&q.i===c.i+1);if(k)n.add(k.n);if(!k)n.add(LASTHEX)}if(c.sec.startsWith('moon'))n.add('ground');if(c.sec==='fall')n.add('astro')}
+    for(const k of[...this.tx.keys()])if(!n.has(k)&&this.tx.size>6){this.gl.deleteTexture(this.tx.get(k).tex);this.tx.delete(k)}for(const k of n)if(!this.tx.has(k)&&this.ix[k])this.tx.set(k,{...await loadPlate(this.gl,this.ix[k].f),ppu:this.ix[k].ppu})}
+  P(n,o={}){const T=this.tx.get(n);if(!T){this.c.solid([.25,0,.25]);return false}const l=this.look[n]||{};this.c.plate(T,{c:this.C,...o,s:(o.s??1)/T.ppu,g:o.g||l.g||[1,1.08,1.35],vig:o.vig??l.vig??.45,d:o.d||l.d&&l.d.map(lin),dk:l.dk,tint:o.tint});return true}
+  ln(P,o={}){this.c.line(P.map(p=>G.put(p,this.C,R*(o.z||1),o.r||0)),{w:4.6,glow:.75,gc:GOLD,...o})}
+  // one picture in its natural habitat, with the line that fits it. u runs 0..1 over the cut, tt seconds since the cut
+  shot(n,u,tt,b,o={}){const c=this.c,k=KIND[n],kick=o.nokick?0:Math.exp(-tt*15);if(k==='c'){const z=o.z??(1+.05*kick+.025*u),r=(o.spin||0)*tt+(o.r0||0);const bg=o.bg||BG[n];c.solid(bg?col[bg]:[0,0,0]);this.P(n,{s:z,r});if(!o.noline)this.ln([G.circle()],{z:z*(bg?1.045:1)})}
+    else if(k==='s'){const lb=this.lb[n]||G.GB,rho=(o.rate??1.55)*(tt-(o.d||.2)*.5)+(o.r0||0),z=Math.exp(lb*rho);this.P(n,{s:z,r:rho});if(!o.noline)this.ln([G.spiral(2.75,0,1.62,1,o.lb??lb)])}
+    else if(k==='b'){const z=1+.05*kick+.04*u;this.P(n,{s:z});const g=o.g??1,T=o.down||n==='bolt'||n==='bolt2'?BOLT:TREE,al=o.down?1-ss(.10,.20,tt):1;if(!o.noline&&al>.01)this.ln(G.grown(T,g),{z,w:4.2,a:al})}
+    else{const z=(o.z??1)*(1+.05*kick+.03*u);this.P(n,{s:z});if(!o.noline)this.ln([G.hexagon(PI/6)],{z})}}
+  moon(n,z,o={}){const c=this.c,k=(o.k||1.25)*z,p=[this.C[0],this.C[1]-(o.up||0)];c.solid([0,0,0]);const T=this.tx.get(n),D=this.tx.get('ground');if(!T||!D)return;c.plate(T,{c:p,s:k/T.ppu,r:o.r||0,g:o.g||[1,1.1,1.35],vig:0,mask:o.mask||(o.cm?{t:'circle',r:R*k*1.005,c:p}:o.rim?{t:'circle',r:R*k*o.rim,c:p,e:1.2}:null)});if(o.after)o.after(p,k);
+    const g=1+(z-1)*1.7;c.plate(D,{c:[540+(this.C[0]-540)*1.4,1200+(this.C[1]-900)*1.4],p:[680*1.4,1260*1.4],s:g/1.4,g:[o.ge??1,.32,1.5],tint:o.light||W,vig:0})}
+  draw(t){const b=((t/B)%END+END)%END,c=this.c;c.begin();const q=cutsAt(b)[0];if(!q)return;const u=(b-q.a)/(q.b-q.a),tt=(b-q.a)*B,d=(q.b-q.a)*B;
+    // every hit nudges the camera
+    let sx=0,sy=0;for(const[h,a]of HITS)if(b>=h&&b<h+2){const e=a*Math.exp(-(b-h)*B*9);sx+=e*Math.sin((b-h)*B*83+h);sy+=e*Math.cos((b-h)*B*71+h)}this.C=[C0[0]+sx,C0[1]+sy];
+    if(q.sec==='circle'){if(q.hold){const z=1+.055*s5(0,1,u);this.P(q.n,{s:z,r:q.spin*tt});const g=eo((tt-.06)/.44,2.4),p=G.part(G.circle(),0,g);if(p)this.ln([p],{z,w:5});if(g<1&&p){const e=p[p.length-1];this.ln([[e,e]],{z,w:13,glow:1.2})}}else this.shot(q.n,u,tt,b,q)}
+    else if(q.sec==='moon1'||q.sec==='moon3'){const z=1+.022*(b-(q.sec==='moon1'?8:46))+.035*Math.exp(-tt*11);this.moon(q.n,z,{...q,r:q.sec==='moon3'?0:.05*tt})}
+    else if(q.sec==='moon2'){const z=1+.02*(b-33),g=eo((b-33)/2.2,2.2),fl=.75+.5*Math.exp(-tt*5)*(.6+.4*Math.sin(tt*90))+.35*Math.exp(-Math.abs(b-34.5)*B*22);this.moon(q.n,z,{...q,k:1.42,up:-40,ge:fl,g:[.9+.5*Math.exp(-tt*6),1.1,1.35],mask:{t:'circle',c:[this.C[0],1300],r:60+1500*g,e:120}})}
+    else if(q.sec==='t1'){const lb=this.lb.naut||G.GB,k=eio(u,2.1);this.ln([G.wind(k,lb,lerp(-2.6,0,eo(u,1.8)))],{w:5,glow:1,z:1+.06*Math.sin(PI*u)})}
+    else if(q.sec==='spiral')this.shot(q.n,u,tt,b,{d,lb:this.pitch(b)});
+    else if(q.sec==='fall'){const v=(b-21)/4,lb=this.lb[q.n]||G.GB,rho=2.1*(tt-.2)+.4*(1-Math.exp(-tt*8));this.P(q.n,{s:Math.exp(lb*rho)*1.02,r:rho,g:[.62,.9,1.45],vig:.8});const A=this.tx.get('astro');if(A){const e=Math.pow(v,1.15),sc=lerp(.66,.045,1-Math.pow(1-e,1.55)),a=lerp(1.25,-5.2,e),ra=lerp(210,0,e);c.plate(A,{c:[this.C[0]+Math.cos(a)*ra*.8,this.C[1]+Math.sin(a)*ra],s:sc,r:lerp(-.35,3.1,e),g:[1.02,.92,1.3],vig:0,fade:0})}}
+    else if(q.sec==='t2'){const k=eio(clamp(u/.72),2.2),w=u>.72?.10*Math.exp(-(u-.72)*13)*Math.sin((u-.72)*80):0;const P=G.unroll(G.spiral(2.75,0,1.62,1,G.GB),k).map((p,i)=>[p[0]+w*Math.sin(i/G.N*PI),p[1]]);this.ln([P],{w:5,glow:1})}
+    else if(q.sec==='branch'){this.shot(q.n,u,tt,b,{noline:b>=27,g:eo(u*1.9,1.4),down:q.down})}
+    else if(q.sec==='flake'){const T0=.30,ph=tt-T0,z=1.0+.085*clamp(ph/.5)+(ph>0?.05*Math.exp(-ph*14):0),r=.16*tt-.04;if(ph>0)this.P(q.n,{s:z,r});else c.solid([0,0,0]);const fa=ph>0?1-ss(0,.10,ph):1,h=eio(clamp((ph-.05)/.30),2.2),A=[];if(fa>0){for(let i=0;i<6;i++){const a=i*PI/3,l=eo(clamp(tt/.22-.05*i),2.2);const pt=(x,y)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];if(l>.02)A.push([pt(.02,0),pt(l,0)]);for(const m of[.36,.56,.76]){const g=clamp((l-m)/.22);if(g>0)for(const s of[-1,1])A.push([pt(m,0),pt(m+.16*g,s*.277*g)])}}this.ln(A,{z,r,a:fa})}if(h>0){const P=G.hexagon(PI/6);const seg=[];for(let i=0;i<6;i++){const m=G.part(P,(i+.5-.5*h)/6,(i+.5+.5*h)/6);if(m)seg.push(m)}this.ln(seg,{z,r})}}
+    else if(q.sec==='hex'){const e=.42*u+.58*eio(u,1.9),K=4.1,z=Math.pow(K,e);const L=CUTS.filter(x=>x.sec==='hex'),nx=L.find(x=>x.i===q.i+1),last=!nx,nn=last?LASTHEX:nx.n,N_=this.tx.get(nn);this.P(q.n,{s:z,vig:.25});if(N_){const zc=z/K*(last?1.25:1);c.plate(N_,{c:this.C,s:zc/N_.ppu,g:(this.look[nn]||{}).g||(last?[1,1.1,1.35]:[1,1.08,1.35]),vig:last?0:.25,mask:{t:'hex',r:R*z,rot:0,c:this.C,e:.9}})}this.ln([G.hexagon(PI/6)],{z,w:4.6*lerp(1,1.5,e)});if(nx&&e>.35)this.ln([G.hexagon(PI/6)],{z:z/K,w:4.6*ss(.35,1,e),a:ss(.35,.9,e)})}
+    else if(q.sec==='rush'){this.shot(q.n,u,tt,b,{d,spin:.6,g:.9,rate:2.0,noline:KIND[q.n]==='b'})}
+    else if(q.sec==='dark'){const k=eo(tt/.22,3);if(k<1)this.ln([G.circle()],{z:lerp(1.05,.0,k),w:5,glow:1})}
+    else if(q.sec==='eye'){const e=eio(u,2.6);const z=lerp(.40,1,e);this.P('eyeA',{s:z,r:lerp(-.35,0,e),g:[ss(0,.45,u),1.08,1.35],mask:e<.999?{t:'circle',r:R*z*lerp(1.55,3.6,ss(.35,1,u)),c:this.C,e:R*z*.45}:null})}
+    for(const[f,a]of FLASH)if(b>=f&&b<f+.5){const k=a*Math.exp(-(b-f)*B*(a>=1?75:20));if(k>.004){if(a>=1)c.solid([1,1,1],Math.min(1,k));else c.expose(k*3.2)}}}
+  // the line's curl follows the pictures: it eases to the next photo's pitch in the first few frames of each cut
+  pitch(b){const L=CUTS.filter(c=>c.sec==='spiral');const i=L.findIndex(c=>b>=c.a-1e-7&&b<c.b-1e-7),g=n=>this.lb[n]||G.GB;const c=L[i],p=L[i-1]||c;return g(c.n)}
+  async frame(t0,fps){const b=((t0/B)%END+END)%END;await this.prep(b);const N=Math.max(1,Math.round(18*this.q)),h=.5/fps,c=this.c;c.start();for(let i=0;i<N;i++){this.draw(t0+(i+.5)/N*h);c.commit(1/N);if(i%4===3)this.gl.flush()}return c.finish()}}
+const LASTHEX='m101';
+const HITS=[[1.5,9],[8,14],[9,10],[10,10],[11,12],[13,8],[21,12],[22,9],[23,9],[24,12],[26,26],[33,16],[46,14],[48,10]],FLASH=[[1.5,.55],[8,.6],[9,.3],[10,.3],[11,.35],[13,.4],[21,.4],[26,.85],[26.35,.8],[33,.6],[34.5,.4],[36.75,.45],[38,.3],[46,.5],[48,.5]];
+window.boot=async(W_,H_,q)=>{window.film=new Film();await window.film.init(W_,H_,q);return true};
+window.shoot=async(t,fps,n)=>{const a=performance.now();const b=await window.film.frame(t,fps);await fetch('/frame?n='+n,{method:'POST',body:b});return performance.now()-a};
